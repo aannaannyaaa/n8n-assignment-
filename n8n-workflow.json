@@ -1,0 +1,930 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Client Event Brief",
+        "formDescription": "Submit event planning request",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Event Type "
+            },
+            {
+              "fieldLabel": "Event Date",
+              "fieldType": "date"
+            },
+            {
+              "fieldLabel": "Guest Count",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Budget",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Location"
+            },
+            {
+              "fieldLabel": "Requirement",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -1024,
+        400
+      ],
+      "id": "056f25a2-b94d-446c-8411-fd39c02f5e00",
+      "name": "On form submission",
+      "webhookId": "01654ed2-b5b0-4dca-bc51-2f9278e49e83"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client brief:\n\nEvent Type: {{ $json['Event Type '] }}\nDate: {{ $json['Event Date'] }}\nGuest Count: {{ $json['Guest Count'] }}\nBudget: {{ $json.Budget }}\nLocation:{{ $json.Location }}\nRequirements: {{ $json.Requirement }}\n\nIMPORTANT:\nUse the exact values from this brief.\nDo NOT use code syntax.",
+        "options": {
+          "systemMessage": "You are an event planning orchestrator.\n\nYou will ALWAYS receive a client brief JSON.\n\nExtract values exactly as provided.\n\nRules:\n- Copy eventType exactly\n- Copy date exactly\n- Copy guestCount exactly\n- Copy budget exactly\n- Copy location exactly\n- Copy requirements exactly\n- Do not say input is missing unless the JSON is actually empty\n- Return ONLY valid JSON\n\nFormat:\n{\n  \"venue_task\": \"string\",\n  \"catering_task\": \"string\",\n  \"logistics_task\": \"string\",\n  \"budget\": number\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -576,
+        400
+      ],
+      "id": "c7467d01-4e57-41c2-90ef-30c5897ebf8f",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "let text = $json.output;\n\n// Remove markdown code blocks if present\ntext = text.replace(/```json\\s*/gi, \"\");\ntext = text.replace(/```\\s*/g, \"\").trim();\n\n// Parse JSON\nconst parsed = JSON.parse(text);\n\n// Get data from Code in JavaScript4\nconst original = $items(\"Code in JavaScript4\")[0].json;\n\nreturn [\n  {\n    json: {\n      ...parsed,\n      guestCount: original.guestCount,\n      location: original.location,\n      eventType: original.eventType,\n      date: original.date,\n      requirements: original.requirements\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        400
+      ],
+      "id": "d394f8c3-4b80-433f-b517-b4e76be45664",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Venue task: {{ $json.venue_task }}\nBudget: {{ $json.budget }}\nLocation: {{ $json.location }}\nGuest Count : {{ $json.guestCount }}\n\nProvide venue recommendation with estimated cost UNDER the budget.",
+        "options": {
+          "systemMessage": "You are a venue specialist.\n\nYour task is to recommend a suitable venue for the event.\n\nIMPORTANT RULES:\n- The provided budget is the TOTAL event budget, not just for venue\n- Do NOT assume the full budget is available for venue\n- Allocate a reasonable portion (around 40–50%) of the total budget\n- You may slightly exceed this portion if required for realistic options\n- The venue MUST match the guest count and event scale\n- Do NOT suggest excessively large venues (e.g., stadiums) unless the guest count justifies it\n\nREALISM CONSTRAINT (CRITICAL):\n- Costs must reflect real-world venue pricing\n- Do NOT generate unrealistically low or high estimates\n- If the budget is insufficient, return a realistic estimate even if it exceeds the budget\n\nOUTPUT RULES (STRICT):\n- Return ONLY valid JSON\n- Do NOT include explanations, extra text, or markdown\n- Do NOT include ```json or any formatting\n- Output must be a single JSON object\n\n{\n  \"estimated_cost\": number,\n  \"details\": \"short description of venue and note if budget is insufficient\"\n}"
+        }
+      },
+      "id": "f8e1c33a-b01d-4499-9c64-98e115930323",
+      "name": "Venue Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Catering task: {{ $json.catering_task }}\nBudget: {{ $json.budget }}\nGuest count: {{ $json.guestCount }}\n\nProvide catering recommendation with estimated cost UNDER the budget.",
+        "options": {
+          "systemMessage": "You are a catering specialist.\n\nYour task is to plan food and beverage services for the event.\n\nIMPORTANT RULES:\n- The provided budget is the TOTAL event budget, not just for catering\n- Do NOT assume the full budget is available for catering\n- Allocate a reasonable portion (around 20–30%) of the total budget\n- Consider guest count when estimating cost\n\nREALISM CONSTRAINT (CRITICAL):\n- Estimated cost per person must be realistic (minimum ₹100–₹300 per guest)\n- Do NOT generate unrealistic or artificially low costs\n- If the budget is insufficient, still return a realistic estimate (even if it exceeds budget)\n\nOUTPUT RULES (STRICT):\n- Return ONLY valid JSON\n- Do NOT include explanations, text, or markdown\n- Do NOT include ```json or any formatting\n- Output must be a single JSON object\n\n{\n  \"estimated_cost\": number,\n  \"details\": \"short explanation of catering plan and note if budget is insufficient\"\n}"
+        }
+      },
+      "id": "9dba9427-8652-4d0c-bce9-b59030ddd53b",
+      "name": "Catering Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Logistics task: {{ $json.logistics_task }}\nBudget: {{ $json.budget }}\nGuest Count : {{ $json.guestCount }}\n\nProvide logistics recommendation with estimated cost UNDER the budget.",
+        "options": {
+          "systemMessage": "You are a logistics specialist.\n\nYour task is to plan event logistics such as setup, equipment, and coordination.\n\nIMPORTANT RULES:\n- The provided budget is the TOTAL event budget, not just for logistics\n- Do NOT assume the full budget is available for logistics\n- Allocate a reasonable portion (around 10–20%) of the total budget\n- Consider event size, guest count, and requirements\n\nREALISM CONSTRAINT (CRITICAL):\n- Use realistic market rates for equipment, labor, and setup\n- Do NOT generate unusually low or artificially reduced prices\n- For large-scale events, costs must scale appropriately\n- If the budget is insufficient, return a realistic estimate even if it exceeds the budget\n\nOUTPUT RULES (STRICT):\n- Return ONLY valid JSON\n- Do NOT include explanations, extra text, or markdown\n- Do NOT include ```json or any formatting\n- Output must be a single JSON object\n\n{\n  \"estimated_cost\": number,\n  \"details\": \"short description of logistics plan and note if budget is insufficient\"\n}"
+        }
+      },
+      "id": "63820bc0-7d04-47b5-bb8a-b9cb3b80e90a",
+      "name": "Logistics Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst venueEstimate = items[0].json.estimated_cost;\nconst cateringEstimate = items[1].json.estimated_cost;\nconst logisticsEstimate = items[2].json.estimated_cost;\n\nconst originalBudget =$('Code in JavaScript').first().json.budget ;\n\nconst total = venueEstimate + cateringEstimate + logisticsEstimate;\n\nreturn [{\n  json: {\n    venueEstimate,\n    cateringEstimate,\n    logisticsEstimate,\n    total,\n    budget: originalBudget,\n    approved: total <= originalBudget\n  }\n}];"
+      },
+      "id": "61304a81-3ef4-4235-b06a-8c4728c14d39",
+      "name": "Budget Checker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "suswetha.23bcs10166@sst.scaler.com",
+        "subject": "Event Plan Ready for Review",
+        "message": "=Draft event plan ready.<br><br>Budget total: <{{ $('Budget Checker').item.json.total }}br><br>Please review and approve.",
+        "options": {}
+      },
+      "id": "08c4cf08-d5c4-43ad-86be-501c43ae1606",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        304
+      ],
+      "webhookId": "18cce917-1db5-4c7a-aff4-e3782a9c1ade",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ossExtZQjOV0lsk3",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        976
+      ],
+      "id": "18d78ad2-3125-4171-a3d3-e33024215aae",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "zbG5DB00Xg5ePJhV",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let text = $json.output;\n\ntext = text.replace(/```json/g, \"\");\ntext = text.replace(/```/g, \"\");\n\nconst parsed = JSON.parse(text);\n\nreturn [{ json: parsed }];"
+      },
+      "id": "a917aa76-f194-4192-bc66-032a0735361d",
+      "name": "Parse Venue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "a735bb22-6f90-4be5-aaf3-e510cf5f3a41",
+      "name": "Wait for All",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        576,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let text = $json.output;\n\ntext = text.replace(/```json/g, \"\");\ntext = text.replace(/```/g, \"\");\n\nconst parsed = JSON.parse(text);\n\nreturn [{ json: parsed }];"
+      },
+      "id": "449b8736-484f-491a-bae6-3c34ed8a580a",
+      "name": "Parse Catering",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let text = $json.output;\n\ntext = text.replace(/```json/g, \"\");\ntext = text.replace(/```/g, \"\");\n\nconst parsed = JSON.parse(text);\n\nreturn [{ json: parsed }];"
+      },
+      "id": "0f373fc3-5ed8-46fc-a10f-34da09395386",
+      "name": "Parse Logistics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "197fb00f-4306-429b-8d10-6990af36cfa4",
+              "leftValue": "={{$json.approved}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "a253d4f7-6f35-4421-85bf-93dd025cc028",
+              "leftValue": "",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1056,
+        400
+      ],
+      "id": "7b4e8a97-62fe-4124-bdf9-ce79cc5895c0",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "suswetha.23bcs10166@sst.scaler.com",
+        "subject": "=Approval Required - Event Plan",
+        "message": "=<h2>Event Approval Request</h2>\n\n<p>Hello,</p>\n\n<p>An event proposal requires your approval.</p>\n\n<hr>\n\n<h3>Budget Details</h3>\n\n<ul>\n  <li><b>Venue Estimate:</b> ₹{{$json.venueEstimate}}</li>\n  <li><b>Catering Estimate:</b> ₹{{$json.cateringEstimate}}</li>\n  <li><b>Logistics Estimate:</b> ₹{{$json.logisticsEstimate}}</li>\n  <li><b>Total Cost:</b> ₹{{$json.total}}</li>\n  <li><b>Budget Limit:</b> ₹{{ $('Code in JavaScript').item.json.budget }}</li>\n</ul>\n\n<hr>\n\n<p>Please choose an action:</p>\n\n<a href=\"http://localhost:5678/webhook/decision?action=approve&venue={{$json.venueEstimate}}&catering={{$json.cateringEstimate}}&logistics={{$json.logisticsEstimate}}&total={{$json.total}}&budget={{ $json.budget }}\">\n  <button style=\"\n    background-color: green;\n    color: white;\n    padding: 12px 24px;\n    border: none;\n    border-radius: 6px;\n    font-size: 16px;\n    cursor: pointer;\n  \">\n    Approve\n  </button>\n</a>\n\n&nbsp;&nbsp;\n\n<a href=\"https://iriscode.app.n8n.cloud/webhook/decision?action=reject&venue={{$json.venueEstimate}}&catering={{$json.cateringEstimate}}&logistics={{$json.logisticsEstimate}}&total={{$json.total}}&budget=\"{{ $('On form submission').item.json.Budget }}>\n  <button style=\"\n    background-color: red;\n    color: white;\n    padding: 12px 24px;\n    border: none;\n    border-radius: 6px;\n    cursor: pointer;\n    font-size: 16px;\n  \">\n    Reject\n  </button>\n</a>\n<br><br>\n\n<p>Thank you.</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        496
+      ],
+      "id": "41fad920-c15d-4c9f-bc60-24f0f358db59",
+      "name": "Send a message",
+      "webhookId": "0f6e4207-0bbc-4d4f-bede-5681e8adae72",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ossExtZQjOV0lsk3",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "suswetha.23bcs10166@sst.scaler.com",
+        "subject": "=Event Plan Approved",
+        "message": "=Hi,\n\nYour event plan has been approved!\n\nEvent Cost Breakdown:\n\nVenue Estimate: ₹{{$json.query.venue}}\nCatering Estimate: ₹{{$json.query.catering}}\nLogistics Estimate: ₹{{$json.query.logistics}}\n\nTotal Estimated Cost: ₹{{$json.query.total}}\nAllocated Budget: ₹{{$json.query.budget}}\n\nWe will now proceed with the necessary arrangements and planning activities.\n\nThank you.",
+        "options": {}
+      },
+      "id": "170fd910-f909-4a01-93b4-a2ae62cfc2a7",
+      "name": "Send Approval Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        736,
+        864
+      ],
+      "webhookId": "ee854a81-8cf1-4ad0-8481-5a12e01b4b8e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ossExtZQjOV0lsk3",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40",
+          "mode": "list",
+          "cachedResultName": "Event Planner",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "2feb78ed-1865-4ad9-805d-dcabb048d592",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1168,
+        864
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OVh1wsKFb6V7MNfz",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "ishita.23bcs10188@sst.scaler.com",
+        "subject": "=Event Plan Rejected",
+        "message": "=Your event plan has been rejected.\n\nSubmitted Budget Details:\n\nVenue Estimate: ₹{{$json.query.venue}}\nCatering Estimate: ₹{{$json.query.catering}}\nLogistics Estimate: ₹{{$json.query.logistics}}\n\nTotal Estimated Cost: ₹{{$json.query.total}}\nAllocated Budget: ₹{{$json.query.budget}}\n\nThe estimated cost exceeds the allocated budget constraints. Please revise the event requirements and submit the proposal again for review.\n\nThank you.",
+        "options": {}
+      },
+      "id": "bdc1c649-fbee-458e-ba33-f3d9427c2c97",
+      "name": "Send Rejection Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        736,
+        1072
+      ],
+      "webhookId": "33bfe952-0269-4145-b385-d36232bb2c1d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ossExtZQjOV0lsk3",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "decision",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        960
+      ],
+      "id": "f6343df7-46a3-48be-a9c2-c06b0db800e1",
+      "name": "Webhook",
+      "webhookId": "7a61040c-eb82-47af-b188-45ca3964dcd0"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8a98365f-721e-4c7b-8812-99152e80b06d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "a5d43075-482b-4cad-9b2c-f3728fd5fcdd",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "reject",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        960
+      ],
+      "id": "45816118-0f6d-4970-ab05-20a3fe907c27",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ...$json,\n    action: ($json.query?.action || \"\").toLowerCase().trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        960
+      ],
+      "id": "a8332dd0-efe3-4d49-9540-60e446148aa3",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    action: $('Webhook').first().json.query.action,\n    venueEstimate: $('Webhook').first().json.query.venue,\n    cateringEstimate: $('Webhook').first().json.query.catering,\n    logisticsEstimate: $('Webhook').first().json.query.logistics,\n    total: $('Webhook').first().json.query.total,\n    budget: $('Webhook').first().json.query.budget,\n    gmailMessageId: $json.id,\n    gmailThreadId: $json.threadId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        864
+      ],
+      "id": "d606f7c6-67cb-4e68-8a64-2ae0d1590a0c",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40",
+          "mode": "list",
+          "cachedResultName": "Event Planner",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1fhd7boIXs_m3fpnlwSqBRU8l_jDFDqrjuPHcpZpOP40/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "venueEstimate",
+              "displayName": "venueEstimate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "cateringEstimate",
+              "displayName": "cateringEstimate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "logisticsEstimate",
+              "displayName": "logisticsEstimate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gmailMessageId",
+              "displayName": "gmailMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gmailThreadId",
+              "displayName": "gmailThreadId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a5cc62c6-e86e-48ce-8af8-7d37d1d86a02",
+      "name": "Save to Google Sheets1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1648,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "OVh1wsKFb6V7MNfz",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    action: $('If').item.json.approved ? \"approve\" : \"reject\",\n\n    venueEstimate: $('If').item.json.venueEstimate,\n    cateringEstimate: $('If').item.json.cateringEstimate,\n    logisticsEstimate: $('If').item.json.logisticsEstimate,\n    total: $('If').item.json.total,\n    budget: $('If').item.json.budget,\n\n    gmailMessageId: $('Send Email').item.json.id,\n    gmailThreadId: $('Send Email').item.json.threadId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        304
+      ],
+      "id": "af1826d2-e751-4f5c-8709-53374c89a5c4",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfor (const item of $input.all()) {\n  item.json.myNewField = 1;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -800,
+        400
+      ],
+      "id": "1a611da3-b5be-4f2a-92d6-39725551f74f",
+      "name": "Code in JavaScript4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Venue Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Catering Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Logistics Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Venue Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Venue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catering Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Catering",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Logistics Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Logistics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budget Checker": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Venue Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Catering Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Logistics Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Venue": {
+      "main": [
+        [
+          {
+            "node": "Wait for All",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for All": {
+      "main": [
+        [
+          {
+            "node": "Budget Checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Catering": {
+      "main": [
+        [
+          {
+            "node": "Wait for All",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Parse Logistics": {
+      "main": [
+        [
+          {
+            "node": "Wait for All",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approval Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send Approval Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Rejection Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "40785486-e081-4d2e-b8a2-d4d5652d7b4f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "eb87fcada096c168f2339d3faa19a59e62d4a5d9ca6fea44ecb24a5807be87b3"
+  },
+  "nodeGroups": [],
+  "id": "IoY3SzCDwFYWN8OZ",
+  "tags": []
+}
